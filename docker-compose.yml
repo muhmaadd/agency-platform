@@ -1,0 +1,86 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: agency-db
+    restart: always
+    environment:
+      POSTGRES_DB: agency_platform
+      POSTGRES_USER: agency_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ChangeMe123!}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - agency-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agency_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API
+  backend:
+    build: ./backend
+    container_name: agency-api
+    restart: always
+    env_file: ./backend/.env.production
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=agency_platform
+      - DB_USER=agency_user
+      - DB_PASSWORD=${DB_PASSWORD:-ChangeMe123!}
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - agency-network
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+
+  # Frontend
+  frontend:
+    build: ./frontend
+    container_name: agency-frontend
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - agency-network
+    volumes:
+      - ./frontend/dist:/usr/share/nginx/html:ro
+
+  # Nginx Reverse Proxy (optional - use if you want SSL termination)
+  nginx:
+    image: nginx:alpine
+    container_name: agency-nginx
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - agency-network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  agency-network:
+    driver: bridge
