@@ -1,0 +1,54 @@
+services:
+  # Backend API
+  - type: web
+    name: agency-platform-api
+    env: node
+    region: frankfurt
+    plan: free
+    buildCommand: cd backend && npm install
+    startCommand: cd backend && npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRE
+        value: 30d
+      - key: FRONTEND_URL
+        fromService:
+          name: agency-platform-frontend
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+    disk:
+      name: node_modules
+      mountPath: /backend/node_modules
+    healthCheckPath: /api/health
+
+  # Frontend
+  - type: web
+    name: agency-platform-frontend
+    env: static
+    region: frankfurt
+    plan: free
+    buildCommand: cd frontend && npm install && npm run build
+    staticPublishPath: ./frontend/dist
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          name: agency-platform-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+    headers:
+      - path: /*
+        name: Cache-Control
+        value: public, max-age=3600
+
+  # PostgreSQL Database
+  - type: psedb
+    name: agency-db
+    plan: free
+    databaseName: agency_platform
+    user: agency_user
+    ipAllowList: []
